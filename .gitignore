@@ -22,8 +22,9 @@ DerivedData/
 # --- Internal / private — NOT part of the public source release ---
 # Sensitive: user-shared screenshots
 /uploads/
-# Internal planning / competitor-benchmarking docs (execution prompt, PRD, 竞品分析)
-/README.md
+# Internal planning / competitor-benchmarking docs (execution prompt, PRD, 竞品分析).
+# The public README.md / README.zh-CN.md ARE tracked; the internal handoff prompt is not.
+/HANDOFF.md
 /TODO.md
 /DELIVERY.md
 /01-*.md
