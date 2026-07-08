@@ -1,0 +1,7 @@
+/* App name shown in the menu bar in English mode:
+   "About Onedict", "Hide Onedict", "Quit Onedict", and the app-menu title. */
+"CFBundleName" = "Onedict";
+"CFBundleDisplayName" = "Onedict";
+
+/* Copyright in the standard About panel (English): romanized author name. */
+"NSHumanReadableCopyright" = "© 2026 BLCaptain · Onedict";

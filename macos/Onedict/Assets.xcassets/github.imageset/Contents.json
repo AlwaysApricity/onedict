@@ -1,0 +1,10 @@
+{
+  "images" : [
+    { "filename" : "github.svg", "idiom" : "universal" }
+  ],
+  "info" : { "author" : "onedict", "version" : 1 },
+  "properties" : {
+    "preserves-vector-representation" : true,
+    "template-rendering-intent" : "template"
+  }
+}

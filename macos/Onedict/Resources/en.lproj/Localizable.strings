@@ -1,0 +1,4 @@
+/* Declaring an en localization lets AppKit render the standard menus
+   (File / Edit / View / Window / Help) and dialogs in English when the user
+   picks English (AppState sets AppleLanguages=["en"] and relaunches). */
+"onedict.locale" = "en";

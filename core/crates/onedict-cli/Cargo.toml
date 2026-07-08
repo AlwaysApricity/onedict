@@ -1,0 +1,16 @@
+[package]
+name = "onedict-cli"
+description = "Onedict M1 validation CLI: parse MDX/MDD, build the index, query."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "onedict"
+path = "src/main.rs"
+
+[dependencies]
+onedict-core = { path = "../onedict-core" }
+clap = { version = "4", features = ["derive"] }
+anyhow = "1"

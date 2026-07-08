@@ -1,0 +1,3 @@
+/* Declaring a zh-Hans localization makes AppKit render the standard menus
+   (编辑 / 显示 / 窗口 / 帮助) in Chinese instead of English. */
+"onedict.locale" = "zh-Hans";

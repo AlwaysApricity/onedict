@@ -1,0 +1,4 @@
+module onedict_coreFFI {
+    header "onedict_coreFFI.h"
+    export *
+}
