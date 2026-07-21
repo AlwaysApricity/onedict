@@ -21,7 +21,7 @@ A quiet, beautiful, blazing-fast dictionary for macOS.
 
 <div align="center">
   <video src="https://github.com/user-attachments/assets/59dab9c8-d9d2-4e97-914f-1c8f2792a318" controls playsinline width="82%"></video>
-  <br><sub><b>▶ Onedict walkthrough</b> · 76s · recorded on a real Mac &nbsp;·&nbsp; 📱 no player in the mobile app? <a href="assets/videos/onedict-demo.mp4">download the video</a> or use a desktop browser</sub>
+  <br><sub><b>▶ Onedict walkthrough</b> · 76s · recorded on a real Mac &nbsp;·&nbsp; 📱 no player in the mobile app? Watch on the <a href="https://dososo.github.io/onedict/"><b>online page</b></a> (video + all screenshots)</sub>
 </div>
 
 ---

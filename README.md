@@ -21,7 +21,7 @@
 
 <div align="center">
   <video src="https://github.com/user-attachments/assets/59dab9c8-d9d2-4e97-914f-1c8f2792a318" controls playsinline width="82%"></video>
-  <br><sub><b>▶ 一典 · 操作演示</b> · 76 秒 · 由一典实机录制 &nbsp;·&nbsp; 📱 手机看不到播放器?<a href="assets/videos/onedict-demo.mp4">下载视频</a> 或用桌面浏览器观看</sub>
+  <br><sub><b>▶ 一典 · 操作演示</b> · 76 秒 · 由一典实机录制 &nbsp;·&nbsp; 📱 手机看不到上方播放器?到 <a href="https://dososo.github.io/onedict/"><b>在线观看页</b></a> 看演示与全部截图</sub>
 </div>
 
 ---
