@@ -20,8 +20,8 @@ A quiet, beautiful, blazing-fast dictionary for macOS.
 > Load your local **MDX / MDD** dictionaries and look words up — fast and gorgeous — with global text-selection lookup, Wikipedia as a source, and system pronunciation. It does one thing: looking up a word, done quietly and beautifully.
 
 <div align="center">
-  <a href="https://github.com/dososo/onedict/blob/main/assets/videos/onedict-demo.mp4"><img src="assets/videos/cover.png" width="82%" alt="Onedict · walkthrough (click to play)" /></a>
-  <br><sub><b>▶ Click the cover to play</b> · Onedict walkthrough · 76s (recorded on a real Mac)</sub>
+  <video src="https://github.com/user-attachments/assets/59dab9c8-d9d2-4e97-914f-1c8f2792a318" controls playsinline width="82%"></video>
+  <br><sub><b>▶ Onedict walkthrough</b> · 76s · recorded on a real Mac &nbsp;·&nbsp; 📱 no player in the mobile app? <a href="assets/videos/onedict-demo.mp4">download the video</a> or use a desktop browser</sub>
 </div>
 
 ---

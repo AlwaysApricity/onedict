@@ -20,8 +20,8 @@
 > 加载你本地的 **MDX / MDD** 词典,查询极速、极美;全局划词、维基词源、系统发音 —— 只把「查一个词」这件事,做到安静、漂亮、飞快。
 
 <div align="center">
-  <a href="https://github.com/dososo/onedict/blob/main/assets/videos/onedict-demo.mp4"><img src="assets/videos/cover.png" width="82%" alt="一典 · 操作演示(点击播放)" /></a>
-  <br><sub><b>▶ 点击封面播放</b> · 一典操作演示 · 76 秒(由一典实机录制)</sub>
+  <video src="https://github.com/user-attachments/assets/59dab9c8-d9d2-4e97-914f-1c8f2792a318" controls playsinline width="82%"></video>
+  <br><sub><b>▶ 一典 · 操作演示</b> · 76 秒 · 由一典实机录制 &nbsp;·&nbsp; 📱 手机看不到播放器?<a href="assets/videos/onedict-demo.mp4">下载视频</a> 或用桌面浏览器观看</sub>
 </div>
 
 ---
