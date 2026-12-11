@@ -285,6 +285,30 @@ impl Library {
         Ok(Some((offset, text)))
     }
 
+    /// `<script src>` code referenced by an entry, resolved from the dictionary's
+    /// `.mdd` volumes or the files beside the `.mdx`.
+    ///
+    /// Bundled into the render payload because the page itself cannot fetch it
+    /// (`connect-src 'none'`), and a bare `<script src>` would run against the
+    /// page's own `document`, which cannot see the entry's Shadow root.
+    fn entry_scripts(&self, dict_id: i64, html: &str) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for src in crate::server::scan_script_srcs(html) {
+            if !seen.insert(src.clone()) {
+                continue;
+            }
+            if let Ok(Some((_mime, bytes))) = self.resource(dict_id, &src) {
+                match String::from_utf8(bytes) {
+                    Ok(code) if !code.trim().is_empty() => out.push((src, code)),
+                    Ok(_) => {}
+                    Err(_) => continue, // binary "script" — ignore
+                }
+            }
+        }
+        out
+    }
+
     /// Aggregated lookup rendered to a full WKWebView page (§4): each entry
     /// isolated in its own Shadow DOM, dictionary brand colors applied, dark
     /// mode + font size injected. `None` when nothing matched.
@@ -301,11 +325,15 @@ impl Library {
         }
         let render_entries: Vec<RenderEntry> = entries
             .into_iter()
-            .map(|e| RenderEntry {
-                brand_color: server::brand_color(&e.dict_name, dark).to_string(),
-                dict_id: e.dict_id,
-                dict_name: e.dict_name,
-                html: e.html,
+            .map(|e| {
+                let scripts = self.entry_scripts(e.dict_id, &e.html);
+                RenderEntry {
+                    brand_color: server::brand_color(&e.dict_name, dark).to_string(),
+                    dict_id: e.dict_id,
+                    dict_name: e.dict_name,
+                    html: e.html,
+                    scripts,
+                }
             })
             .collect();
         let opts = RenderOptions {
@@ -333,11 +361,15 @@ impl Library {
         let entries = self.lookup(word)?;
         let mut render_entries: Vec<RenderEntry> = entries
             .into_iter()
-            .map(|e| RenderEntry {
-                brand_color: server::brand_color(&e.dict_name, dark).to_string(),
-                dict_id: e.dict_id,
-                dict_name: e.dict_name,
-                html: e.html,
+            .map(|e| {
+                let scripts = self.entry_scripts(e.dict_id, &e.html);
+                RenderEntry {
+                    brand_color: server::brand_color(&e.dict_name, dark).to_string(),
+                    dict_id: e.dict_id,
+                    dict_name: e.dict_name,
+                    html: e.html,
+                    scripts,
+                }
             })
             .collect();
 
@@ -357,6 +389,7 @@ impl Library {
                     dict_name: lang.display_name().to_string(),
                     brand_color: server::brand_color("维基", dark).to_string(),
                     html: server::wiki_card_html(&w),
+                    scripts: Vec::new(),
                 });
             }
         }
@@ -388,11 +421,13 @@ impl Library {
         let Some(e) = self.lookup(word)?.into_iter().find(|e| e.dict_id == dict_id) else {
             return Ok(None);
         };
+        let scripts = self.entry_scripts(e.dict_id, &e.html);
         let render_entries = vec![RenderEntry {
             brand_color: server::brand_color(&e.dict_name, dark).to_string(),
             dict_id: e.dict_id,
             dict_name: e.dict_name,
             html: e.html,
+            scripts,
         }];
         let opts = RenderOptions {
             font_size_px: font_px,

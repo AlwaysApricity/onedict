@@ -97,6 +97,16 @@ pub struct RenderEntry {
     pub brand_color: String,
     /// The dictionary's own entry HTML (rendered verbatim inside a Shadow root).
     pub html: String,
+    /// Script code the entry pulls in via `<script src="…">`, resolved ahead of
+    /// time as `(src attribute, source text)`.
+    ///
+    /// The page cannot fetch these itself: `connect-src 'none'` forbids it, and
+    /// a plain `<script src>` would run in the *page* scope, where `document`
+    /// can't see the entry's Shadow root (dictionary JS that does
+    /// `document.querySelectorAll('.ex-area')` then finds nothing — the
+    /// "half-rendered dictionary" bug). So the library inlines the sources here
+    /// and the bootstrap runs each one inside a per-entry `document` shim.
+    pub scripts: Vec<(String, String)>,
 }
 
 /// Reading options injected as CSS variables (§4.2 three font sizes; dark mode).
@@ -135,6 +145,143 @@ a{color:inherit;}\
 table{max-width:100%;}\
 pre{overflow-x:auto;white-space:pre-wrap;}\
 ::selection{background:#FFD54F;color:#1A1A1A;}";
+
+/// Collect the `src` of every `<script src="…">` in an entry, in document order.
+///
+/// Deliberately a tiny hand-rolled scan: entry HTML comes from third-party
+/// dictionaries, so this must never panic and never need a full HTML parser.
+pub fn scan_script_srcs(html: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let lower = html.to_ascii_lowercase();
+    let mut cursor = 0usize;
+    while let Some(rel) = lower[cursor..].find("<script") {
+        let start = cursor + rel;
+        let Some(tag_end_rel) = lower[start..].find('>') else { break };
+        let tag = &html[start..start + tag_end_rel];
+        if let Some(src) = attr_value(tag, "src") {
+            let src = src.trim();
+            if !src.is_empty() {
+                out.push(src.to_string());
+            }
+        }
+        cursor = start + tag_end_rel + 1;
+    }
+    out
+}
+
+/// Extract a quoted attribute value from a single start tag (e.g. `src="a.js"`).
+fn attr_value(tag: &str, name: &str) -> Option<String> {
+    let lower = tag.to_ascii_lowercase();
+    let mut from = 0usize;
+    while let Some(rel) = lower[from..].find(name) {
+        let at = from + rel;
+        // Must be preceded by whitespace so `data-src=` isn't mistaken for `src=`.
+        let prev_ok = at == 0
+            || tag[..at]
+                .chars()
+                .next_back()
+                .map(|c| c.is_whitespace())
+                .unwrap_or(false);
+        let rest = &tag[at + name.len()..];
+        let rest_trim = rest.trim_start();
+        if prev_ok && rest_trim.starts_with('=') {
+            let after_eq = rest_trim[1..].trim_start();
+            let quote = after_eq.chars().next()?;
+            if quote == '"' || quote == '\'' {
+                let body = &after_eq[1..];
+                let end = body.find(quote)?;
+                return Some(body[..end].to_string());
+            }
+            // Unquoted value: stop at whitespace or the tag end.
+            let end = after_eq
+                .find(|c: char| c.is_whitespace() || c == '>')
+                .unwrap_or(after_eq.len());
+            return Some(after_eq[..end].to_string());
+        }
+        from = at + name.len();
+    }
+    None
+}
+
+/// Per-entry `document` shim + dictionary-script runner, injected into the shell
+/// as `{runtime}`.
+///
+/// Dictionary JS is written for a normal page: `document.querySelectorAll('.ex-area')`
+/// to find its containers, `document.body` to hang overlays on, `document.head`
+/// to inject `<style>`. 一典 mounts every entry inside its own Shadow root, where
+/// all of those lookups return nothing — the dictionary then shows only its
+/// static HTML (e.g. 雅思真题例句词典 loses its entire example section + filter UI).
+///
+/// Running the script in page scope and patching globals is not enough: each
+/// entry needs a *different* document, and the script's own async callbacks must
+/// keep seeing the same shim. So each script runs inside a `with(shim)` block —
+/// the `with` object supplies the per-entry `document` proxy, while `var`/function
+/// declarations still land in global scope, which dictionary HTML relies on for
+/// inline handlers like `onclick="toggle_active(this)"`.
+const OD_RUNTIME_JS: &str = r#"
+window.__odShims=window.__odShims||{};
+(function(){
+var SHADOWED=['document','querySelector','querySelectorAll','getElementById',
+  'getElementsByTagName','getElementsByClassName','body','head','documentElement',
+  'currentScript','write','writeln','open','close','defaultView'];
+function classSel(root,c){return root.querySelectorAll('.'+String(c).trim().split(/\s+/).join('.'));}
+function makeShim(root,key){
+  var host=root.host||document.documentElement;
+  var body=root.querySelector('.od-body');
+  if(!body){body=document.createElement('div');body.className='od-body';root.appendChild(body);}
+  body.querySelector=function(s){return root.querySelector(s);};
+  body.querySelectorAll=function(s){return root.querySelectorAll(s);};
+  body.getElementsByTagName=function(t){return root.querySelectorAll(t);};
+  body.getElementsByClassName=function(c){return classSel(root,c);};
+  var shim=new Proxy({},{
+    has:function(_t,p){return typeof p==='string'&&SHADOWED.indexOf(p)>=0;},
+    get:function(_t,p){
+      switch(p){
+        case 'document':return shim;
+        case 'querySelector':return function(s){return root.querySelector(s);};
+        case 'querySelectorAll':return function(s){return root.querySelectorAll(s);};
+        case 'getElementById':return function(id){return root.getElementById?root.getElementById(id):root.querySelector('#'+String(id));};
+        case 'getElementsByTagName':return function(t){return root.querySelectorAll(t);};
+        case 'getElementsByClassName':return function(c){return classSel(root,c);};
+        case 'body':return body;
+        case 'head':return root;
+        case 'documentElement':return host;
+        case 'currentScript':return null;
+        case 'defaultView':return window;
+        case 'write':case 'writeln':return function(h){root.insertAdjacentHTML('beforeend',String(h));};
+        case 'open':case 'close':return function(){};
+        default:{var v=document[p];return typeof v==='function'?v.bind(document):v;}
+      }
+    },
+    set:function(_t,p,v){try{document[p]=v;}catch(e){}return true;}
+  });
+  window.__odShims[key]=shim;
+  return shim;
+}
+window.__odMountScripts=function(root,key,scripts){
+  makeShim(root,key);
+  var bySrc={};
+  for(var i=0;i<scripts.length;i++){bySrc[scripts[i].src]=scripts[i].c;}
+  var codes=[];
+  var els=root.querySelectorAll('script');
+  for(var j=0;j<els.length;j++){
+    var o=els[j],raw=o.getAttribute('src'),code=null;
+    if(raw){code=bySrc[raw];if(code==null){code=bySrc[String(raw).replace(/^\.?\//,'')];}}
+    else{code=o.textContent;}
+    if(code!=null&&String(code).trim().length){codes.push(code);}
+    if(o.parentNode){o.parentNode.removeChild(o);}
+  }
+  for(var k=0;k<codes.length;k++){
+    try{
+      var s=document.createElement('script');
+      s.textContent=';with(window.__odShims['+JSON.stringify(key)+']){\n'+codes[k]+'\n}';
+      (document.head||document.documentElement).appendChild(s);
+      s.remove();
+    }catch(err){console.warn('onedict: dict script failed',err);}
+  }
+};
+})();
+"#;
 
 /// Build the aggregation shell page. Each entry is mounted into its own Shadow
 /// DOM so dictionaries can't leak CSS into one another; anchors (`#dict-<id>`)
@@ -207,7 +354,15 @@ pub fn render_aggregate(entries: &[RenderEntry], opts: &RenderOptions) -> String
             did = e.dict_id,
             i = i,
         ));
-        payload.insert(i.to_string(), serde_json::Value::String(e.html.clone()));
+        let script_payload: Vec<serde_json::Value> = e
+            .scripts
+            .iter()
+            .map(|(src, code)| serde_json::json!({ "src": src, "c": code }))
+            .collect();
+        payload.insert(
+            i.to_string(),
+            serde_json::json!({ "h": &e.html, "s": script_payload }),
+        );
     }
     let payload_json = serde_json::Value::Object(payload).to_string();
     // Base64 so the payload can never contain `</script>`: an entry that includes
@@ -234,6 +389,7 @@ img,picture,video,svg,canvas{{filter:invert(1) hue-rotate(180deg);}}"
     };
     let reset_js = serde_json::Value::String(reset_css).to_string();
 
+    let runtime = OD_RUNTIME_JS;
     // Bootstrap: decode the base64 payload, mount each entry into its own Shadow
     // root, RE-CREATE the entry's <script> tags so the dictionary's own JS runs
     // (innerHTML never executes scripts — §1 原样渲染 JS), and forward
@@ -242,15 +398,15 @@ img,picture,video,svg,canvas{{filter:invert(1) hue-rotate(180deg);}}"
         "(function(){{\
 var data=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(\"{payload_b64}\"),function(c){{return c.charCodeAt(0);}})));\
 var reset={reset_js};\
+{runtime}\
 document.querySelectorAll('.od-host').forEach(function(h){{\
 var key=h.getAttribute('data-key');var id=h.getAttribute('data-dict');\
 var root=h.attachShadow({{mode:'open'}});\
-root.innerHTML='<style>'+reset+'</style>'+(data[key]||'');\
+var item=data[key];if(!item||typeof item==='string'){{item={{h:item||'',s:[]}};}}\
+root.innerHTML='<style>'+reset+'</style>'+(item.h||'');\
 root.host.style.setProperty('--od-fs',getComputedStyle(document.documentElement).getPropertyValue('--od-fs'));\
 root.host.style.setProperty('--od-text',getComputedStyle(document.documentElement).getPropertyValue('--od-text'));\
-root.querySelectorAll('script').forEach(function(o){{var s=document.createElement('script');\
-for(var i=0;i<o.attributes.length;i++){{s.setAttribute(o.attributes[i].name,o.attributes[i].value);}}\
-if(!o.src){{s.textContent=o.textContent;}}o.parentNode.replaceChild(s,o);}});\
+window.__odMountScripts(root,key,item.s||[]);\
 root.addEventListener('click',function(ev){{\
 var a=ev.target.closest('a');if(!a)return;var href=a.getAttribute('href')||'';\
 if(href.indexOf('entry://')===0||href.indexOf('sound://')===0||href.indexOf('@@@LINK=')===0){{\
@@ -374,12 +530,44 @@ mod tests {
     }
 
     #[test]
+    fn scan_script_srcs_reads_src_only() {
+        let html = r#"<div>x</div><script type="text/javascript" src="data.js"></script>
+<script>var inline=1;</script><script src='IAESD.js'></script>"#;
+        assert_eq!(scan_script_srcs(html), vec!["data.js", "IAESD.js"]);
+    }
+
+    #[test]
+    fn scan_script_srcs_ignores_data_src_and_markup_noise() {
+        // `data-src` must not match; unquoted values are still read; a stray
+        // `<` inside inline JS must not confuse the scan.
+        let html = r#"<img data-src="x.png"><script>if (a<b) {}</script><script src=a.js></script>"#;
+        assert_eq!(scan_script_srcs(html), vec!["a.js"]);
+    }
+
+    #[test]
+    fn page_ships_the_document_shim() {
+        let entries = vec![RenderEntry {
+            dict_id: 1,
+            dict_name: "X".into(),
+            brand_color: "#000".into(),
+            html: r#"<div class="ex-area"></div><script src="a.js"></script>"#.into(),
+            scripts: vec![("a.js".into(), "var x=1;".into())],
+        }];
+        let page = render_aggregate(&entries, &RenderOptions::default());
+        assert!(page.contains("__odMountScripts"));
+        assert!(page.contains("__odShims"));
+        // The entry's own <script src> must never be emitted as a real tag.
+        assert!(!page.contains(r#"src="a.js""#));
+    }
+
+    #[test]
     fn aggregate_isolates_and_escapes() {
         let entries = vec![RenderEntry {
             dict_id: 7,
             dict_name: "牛津 <A&B>".into(),
             brand_color: "#3E6B9E".into(),
             html: "<div class=\"x\">hi</div>".into(),
+            scripts: vec![],
         }];
         let page = render_aggregate(&entries, &RenderOptions::default());
         assert!(page.contains("attachShadow"));
@@ -407,6 +595,7 @@ mod tests {
             dict_name: "X".into(),
             brand_color: "#000".into(),
             html: "<b>see</b> </script><script>alert(1)</script> more".into(),
+            scripts: vec![],
         }];
         let page = render_aggregate(&entries, &RenderOptions::default());
         // Payload is base64-embedded, so the raw </script> can't appear literally.
@@ -424,6 +613,7 @@ mod tests {
             dict_name: "X".into(),
             brand_color: "#000".into(),
             html: "<b>hi</b>".into(),
+            scripts: vec![],
         }];
         let opt = |dark: bool, inv: bool| RenderOptions {
             font_size_px: 16.0,
@@ -448,6 +638,7 @@ mod tests {
             dict_name: "牛津高阶".into(),
             brand_color: "#3E6B9E".into(),
             html: "<b>hi</b>".into(),
+            scripts: vec![],
         }];
         let full = render_aggregate(&entries, &RenderOptions::default());
         let compact = render_aggregate(
