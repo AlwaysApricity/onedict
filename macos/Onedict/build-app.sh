@@ -11,7 +11,13 @@ cd "$HERE"
 # the framework already existed — a Rust fix would build green yet never reach
 # the app. Compare core sources against the built static lib's mtime.
 XCF=../OnedictCore/OnedictCore.xcframework
-XCF_LIB="$(find "$XCF" -name 'libonedict_core.a' 2>/dev/null | head -1)"
+# `find` on a missing framework exits non-zero; with `set -e`/`pipefail` that
+# aborted the whole script before the "is it missing?" check below could run.
+# Only probe when the directory exists.
+XCF_LIB=""
+if [[ -d "$XCF" ]]; then
+  XCF_LIB="$(find "$XCF" -name 'libonedict_core.a' 2>/dev/null | head -1 || true)"
+fi
 NEEDS_CORE=0
 if [[ ! -d "$XCF" || -z "$XCF_LIB" ]]; then
   NEEDS_CORE=1
@@ -37,9 +43,21 @@ echo "==> Building"
 set +e
 xcodebuild -project Onedict.xcodeproj -scheme Onedict \
   -configuration Debug -derivedDataPath .build/xcode build
+BUILD_EXIT=$?
 set -e
 
 APP="$HERE/.build/xcode/Build/Products/Debug/Onedict.app"
+
+# `project.yml` pins the upstream author's DEVELOPMENT_TEAM. On another Mac
+# that team doesn't exist, so the signed build fails before producing an app.
+# Fall back to an unsigned build; the block below re-signs it with whatever
+# "Apple Development" identity this Mac has (or ad-hoc).
+if [[ $BUILD_EXIT -ne 0 || ! -d "$APP" ]]; then
+  echo "==> Signing failed (xcodebuild exit $BUILD_EXIT) — rebuilding without code signing"
+  xcodebuild -project Onedict.xcodeproj -scheme Onedict \
+    -configuration Debug -derivedDataPath .build/xcode \
+    CODE_SIGNING_ALLOWED=NO build
+fi
 
 # Verify the signature; if it flaked, strip xattrs and re-sign directly.
 if [[ -d "$APP" ]] && ! codesign -v --strict "$APP" >/dev/null 2>&1; then

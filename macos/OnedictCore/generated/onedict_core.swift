@@ -567,6 +567,11 @@ public protocol OnedictEngineProtocol : AnyObject {
     func remove(dictId: Int64) throws 
     
     /**
+     * Rename for display only — the dictionary files are never modified.
+     */
+    func renameDictionary(dictId: Int64, name: String) throws 
+    
+    /**
      * Render ONE dictionary's entry for the 划词 HUD (R3): a compact, Shadow-DOM
      * isolated page for the chosen dict. `None` when the word isn't in that dict.
      */
@@ -775,6 +780,17 @@ open func remove(dictId: Int64)throws  {try rustCallWithError(FfiConverterTypeFf
 }
     
     /**
+     * Rename for display only — the dictionary files are never modified.
+     */
+open func renameDictionary(dictId: Int64, name: String)throws  {try rustCallWithError(FfiConverterTypeFfiError.lift) {
+    uniffi_onedict_core_fn_method_onedictengine_rename_dictionary(self.uniffiClonePointer(),
+        FfiConverterInt64.lower(dictId),
+        FfiConverterString.lower(name),$0
+    )
+}
+}
+    
+    /**
      * Render ONE dictionary's entry for the 划词 HUD (R3): a compact, Shadow-DOM
      * isolated page for the chosen dict. `None` when the word isn't in that dict.
      */
@@ -941,6 +957,11 @@ public func FfiConverterTypeOnedictEngine_lower(_ value: OnedictEngine) -> Unsaf
 public struct FfiDictInfo {
     public var id: Int64
     public var name: String
+    /**
+     * Absolute path of the `.mdx` this row indexes (inside the app library when
+     * the user chose to copy it there).
+     */
+    public var path: String
     public var entryCount: Int64
     public var enabled: Bool
     public var sortOrder: Int64
@@ -948,9 +969,14 @@ public struct FfiDictInfo {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: Int64, name: String, entryCount: Int64, enabled: Bool, sortOrder: Int64, mddCount: UInt32) {
+    public init(id: Int64, name: String, 
+        /**
+         * Absolute path of the `.mdx` this row indexes (inside the app library when
+         * the user chose to copy it there).
+         */path: String, entryCount: Int64, enabled: Bool, sortOrder: Int64, mddCount: UInt32) {
         self.id = id
         self.name = name
+        self.path = path
         self.entryCount = entryCount
         self.enabled = enabled
         self.sortOrder = sortOrder
@@ -966,6 +992,9 @@ extension FfiDictInfo: Equatable, Hashable {
             return false
         }
         if lhs.name != rhs.name {
+            return false
+        }
+        if lhs.path != rhs.path {
             return false
         }
         if lhs.entryCount != rhs.entryCount {
@@ -986,6 +1015,7 @@ extension FfiDictInfo: Equatable, Hashable {
     public func hash(into hasher: inout Hasher) {
         hasher.combine(id)
         hasher.combine(name)
+        hasher.combine(path)
         hasher.combine(entryCount)
         hasher.combine(enabled)
         hasher.combine(sortOrder)
@@ -1003,6 +1033,7 @@ public struct FfiConverterTypeFfiDictInfo: FfiConverterRustBuffer {
             try FfiDictInfo(
                 id: FfiConverterInt64.read(from: &buf), 
                 name: FfiConverterString.read(from: &buf), 
+                path: FfiConverterString.read(from: &buf), 
                 entryCount: FfiConverterInt64.read(from: &buf), 
                 enabled: FfiConverterBool.read(from: &buf), 
                 sortOrder: FfiConverterInt64.read(from: &buf), 
@@ -1013,6 +1044,7 @@ public struct FfiConverterTypeFfiDictInfo: FfiConverterRustBuffer {
     public static func write(_ value: FfiDictInfo, into buf: inout [UInt8]) {
         FfiConverterInt64.write(value.id, into: &buf)
         FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.path, into: &buf)
         FfiConverterInt64.write(value.entryCount, into: &buf)
         FfiConverterBool.write(value.enabled, into: &buf)
         FfiConverterInt64.write(value.sortOrder, into: &buf)
@@ -1769,6 +1801,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_onedict_core_checksum_method_onedictengine_remove() != 64986) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_onedict_core_checksum_method_onedictengine_rename_dictionary() != 38186) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_onedict_core_checksum_method_onedictengine_render_hud() != 43402) {

@@ -81,18 +81,58 @@ struct ScreenHeader: View {
     let onBack: () -> Void
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Button(action: onBack) {
-                Text(back).font(.system(size: 13)).foregroundStyle(Theme.textSecondary)
-            }
-            .buttonStyle(.plain)
+        HStack(alignment: .center, spacing: 12) {
+            BackButton(title: backTitle, action: onBack)
             Text(title).font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.textPrimary)
             if let subtitle {
                 Text(subtitle).font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
             }
-            Spacer()
+            Spacer(minLength: 8)
             if let trailing { trailing }
         }
+    }
+
+    /// Tolerates the old "‹ 返回" strings while showing just the label.
+    private var backTitle: String {
+        var t = back
+        if t.hasPrefix("‹") {
+            t.removeFirst()
+            t = t.trimmingCharacters(in: .whitespaces)
+        }
+        return t
+    }
+}
+
+/// Soft pill back control: chevron + label, hover fill, reads as a button
+/// instead of the old bare "‹ 返回" text.
+struct BackButton: View {
+    let title: String
+    let action: () -> Void
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 10, weight: .semibold))
+                Text(title).font(.system(size: 12.5, weight: .medium))
+            }
+            .foregroundStyle(hover ? Theme.textPrimary : Theme.textSecondary)
+            .padding(.horizontal, 9).padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(hover ? Theme.bgPanel : Theme.bgPanel.opacity(0.6))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(Theme.separator.opacity(hover ? 1 : 0.7), lineWidth: 0.5)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .accessibilityLabel(Text(title))
+        .help(title)
     }
 }
 

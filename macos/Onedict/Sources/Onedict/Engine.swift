@@ -37,6 +37,10 @@ final class Engine: @unchecked Sendable {
     }
     func reorder(_ ids: [Int64]) throws { try inner.reorder(orderedIds: ids) }
     func remove(_ id: Int64) throws { try inner.remove(dictId: id) }
+    /// Display-name only; the `.mdx/.mdd` files are never touched.
+    func renameDictionary(_ id: Int64, _ name: String) throws {
+        try inner.renameDictionary(dictId: id, name: name)
+    }
 
     // F2
     func suggest(_ q: String, limit: UInt32 = 15) throws -> [String] {

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// 设置 (§3). 外观 / 字号 分段 · 词典管理入口 · 划词与快捷键 · 关于.
@@ -6,7 +7,7 @@ struct SettingsScreen: View {
 
     var body: some View {
         CenteredColumn(width: 520) {
-            ScreenHeader(back: app.tr("‹ 返回", "‹ Back"), title: app.tr("设置", "Settings")) { app.goLookup() }
+            ScreenHeader(back: app.tr("返回", "Back"), title: app.tr("设置", "Settings")) { app.goLookup() }
                 .padding(.bottom, 22)
 
             SectionLabel(text: app.tr("语言", "Language")).padding(.bottom, 10)
@@ -39,7 +40,44 @@ struct SettingsScreen: View {
                 options: FontSize.allCases.map { ($0, app.tr($0.label, $0.labelEn)) },
                 selection: Binding(get: { app.fontSize }, set: { app.setFontSize($0) })
             )
-            .padding(.bottom, 24)
+            .padding(.bottom, 20)
+
+            SectionLabel(text: app.tr("词头位置", "Headword position")).padding(.bottom, 10)
+            SegmentedControl(
+                options: HeadwordAlignment.allCases.map { ($0, app.tr($0.label, $0.labelEn)) },
+                selection: Binding(get: { app.headwordAlignment },
+                                   set: { app.headwordAlignment = $0 })
+            )
+            .padding(.bottom, 20)
+
+            SectionLabel(text: app.tr("正文宽度", "Entry width")).padding(.bottom, 6)
+            settingRow(
+                app.tr("左右留白", "Side margins"),
+                app.tr("调窄 = 两侧留白更大;调宽 = 正文更铺开(始终居中排版)",
+                       "Narrower = larger side margins; wider = a broader text column (always centered)"),
+                trailing: AnyView(
+                    Text("\(Int(app.bodyWidth)) pt")
+                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                        .foregroundStyle(Theme.textSecondary)
+                )
+            )
+            Slider(value: $app.bodyWidth, in: 480...1200, step: 20)
+                .padding(.top, 2).padding(.bottom, 20)
+
+            SectionLabel(text: app.tr("词典高亮色", "Dictionary highlight")).padding(.bottom, 6)
+            settingRow(
+                app.tr("自定义选中色", "Custom highlight color"),
+                app.tr("只影响顶部胶囊栏里当前选中的那本词典;关闭时使用词典品牌色",
+                       "Tints only the selected capsule; off = each dictionary's brand color"),
+                trailing: AnyView(OnedictToggle(isOn: $app.customCapsuleTint))
+            )
+            if app.customCapsuleTint {
+                TintEditor()
+                    .padding(.top, 12)
+                    .padding(.bottom, 20)
+            } else {
+                Color.clear.frame(height: 20)
+            }
 
             Button { app.go(.dictionaries) } label: {
                 HStack {
@@ -121,6 +159,146 @@ struct SettingsScreen: View {
         for s in candidates {
             if let url = URL(string: s), NSWorkspace.shared.open(url) { return }
         }
+    }
+}
+
+/// Fully custom tint editor (设置 → 词典高亮色): live preview, hex input,
+/// R/G/B sliders, screen eyedropper, system color picker and quick presets —
+/// the presets are shortcuts, not the limit.
+private struct TintEditor: View {
+    @EnvironmentObject var app: AppState
+
+    @State private var hexText: String = ""
+    @FocusState private var hexFocused: Bool
+    @State private var invalidHex = false
+    @State private var sampler = NSColorSampler()
+
+    // 活泼一点的颜色（系统色系），不再是一排深色。
+    private static let presets = [
+        0x34C759, // 绿
+        0x0A84FF, // 蓝
+        0xFFD60A, // 黄
+        0xFF9F0A, // 橙
+        0xFF375F, // 粉红
+        0xBF5AF2, // 紫
+        0x64D2FF, // 青
+    ]
+
+    private var hex: Int { app.capsuleTintHex }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            previewRow
+            toolsRow
+        }
+        .onAppear { hexText = CapsuleTint.hexString(hex) }
+        // Sliders / eyedropper / picker update the model; keep the field in sync
+        // unless the user is typing in it.
+        .onChange(of: app.capsuleTintHex) { _ in
+            if !hexFocused { hexText = CapsuleTint.hexString(hex) }
+        }
+    }
+
+    // MARK: Rows
+
+    private var previewRow: some View {
+        HStack(spacing: 10) {
+            Text(app.tr("示例词典", "Dictionary"))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(app.capsuleTintPrefersDarkText ? Color.black.opacity(0.82) : .white)
+                .padding(.horizontal, 12).padding(.vertical, 3.5)
+                .background(Capsule().fill(app.capsuleTintColor))
+            Spacer(minLength: 8)
+            TextField("#RRGGBB", text: $hexText)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12, design: .monospaced))
+                .multilineTextAlignment(.center)
+                .frame(width: 88)
+                .padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Theme.bgPanel))
+                .overlay(RoundedRectangle(cornerRadius: 6)
+                    .stroke(invalidHex ? Theme.accent : Theme.separator, lineWidth: 1))
+                .focused($hexFocused)
+                .onSubmit { normalizeHexText() }
+                .onChange(of: hexText) { text in liveUpdateHex(text) }
+                .onChange(of: hexFocused) { focused in if !focused { normalizeHexText() } }
+                .help(app.tr("输入 #RRGGBB 或 #RGB", "Type #RRGGBB or #RGB"))
+        }
+    }
+
+    private var toolsRow: some View {
+        HStack(spacing: 8) {
+            ForEach(Self.presets, id: \.self) { preset in
+                let selected = preset == hex
+                Button {
+                    app.capsuleTintHex = preset
+                    hexText = CapsuleTint.hexString(preset)
+                    invalidHex = false
+                } label: {
+                    Circle()
+                        .fill(CapsuleTint.color(hex: preset))
+                        .frame(width: 18, height: 18)
+                        .overlay(Circle().strokeBorder(selected ? Theme.textPrimary : Theme.bgPrimary,
+                                                       lineWidth: selected ? 1.5 : 2))
+                        .overlay(Circle().strokeBorder(Theme.separator.opacity(0.6), lineWidth: 0.5))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help(CapsuleTint.hexString(preset))
+            }
+            Spacer(minLength: 6)
+            Button {
+                sampler.show { pickedColor in
+                    DispatchQueue.main.async {
+                        guard let pickedColor,
+                              let picked = CapsuleTint.hex(from: Color(nsColor: pickedColor)) else { return }
+                        app.capsuleTintHex = picked
+                        hexText = CapsuleTint.hexString(picked)
+                        invalidHex = false
+                    }
+                }
+            } label: {
+                Label(app.tr("吸管", "Eyedropper"), systemImage: "eyedropper")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Theme.textSecondary)
+                    .padding(.horizontal, 7).padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Theme.bgPanel))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(app.tr("从屏幕任意位置取色", "Pick any color on screen"))
+
+            ColorPicker(app.tr("调色板", "Palette"), selection: Binding(
+                get: { app.capsuleTintColor },
+                set: { color in
+                    app.setCapsuleTint(color)
+                    hexText = CapsuleTint.hexString(app.capsuleTintHex)
+                    invalidHex = false
+                }
+            ), supportsOpacity: false)
+            .font(.system(size: 11.5))
+        }
+    }
+
+    // MARK: Sync
+
+    private func liveUpdateHex(_ text: String) {
+        if let parsed = CapsuleTint.parse(text) {
+            invalidHex = false
+            if parsed != hex { app.capsuleTintHex = parsed }
+        } else {
+            invalidHex = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    private func normalizeHexText() {
+        if let parsed = CapsuleTint.parse(hexText) {
+            app.capsuleTintHex = parsed
+            hexText = CapsuleTint.hexString(parsed)
+        } else {
+            hexText = CapsuleTint.hexString(hex)
+        }
+        invalidHex = false
     }
 }
 

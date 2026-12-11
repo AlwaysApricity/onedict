@@ -211,10 +211,14 @@ private struct ImportProgressView: View {
             Color.black.opacity(0.06).ignoresSafeArea()
             VStack(spacing: 12) {
                 ProgressView().controlSize(.small)
-                Text(app.tr("正在导入「\(progress.name)」", "Importing \(progress.name)"))
+                Text(progress.phase == .copying
+                     ? app.tr("正在复制「\(progress.name)」", "Copying \(progress.name)")
+                     : app.tr("正在导入「\(progress.name)」", "Importing \(progress.name)"))
                     .font(.system(size: 13.5, weight: .medium))
                     .foregroundStyle(Theme.textPrimary).lineLimit(1).truncationMode(.middle)
-                Text(progress.total > 1 ? app.tr("\(progress.current) / \(progress.total) 本", "\(progress.current) / \(progress.total)") : app.tr("正在建立索引…", "Building index…"))
+                Text(progress.phase == .copying
+                     ? app.tr("复制到词典库…", "Copying into the library…")
+                     : (progress.total > 1 ? app.tr("\(progress.current) / \(progress.total) 本", "\(progress.current) / \(progress.total)") : app.tr("正在建立索引…", "Building index…")))
                     .font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
             }
             .padding(.horizontal, 30).padding(.vertical, 24)

@@ -130,7 +130,7 @@ private struct RightColumn: View {
                 CapsuleBar()
                 EntryHeader()
                 if app.findVisible { FindBar() }
-                EntryWebView(html: html, engine: app.engine, scrollTarget: app.scrollToDict,
+                EntryWebView(html: ReadingLayout.styling(html, contentWidth: app.bodyWidth), engine: app.engine, scrollTarget: app.scrollToDict,
                              onActiveSection: { [weak app] id in app?.activeSection = id },
                              findText: app.findText, findNonce: app.findNonce,
                              findForward: app.findForward, findVisible: app.findVisible,
@@ -203,12 +203,17 @@ private struct CapsuleBar: View {
                 HStack(spacing: 6) {
                     ForEach(Array(app.sections.enumerated()), id: \.element.id) { i, s in
                         let isActive = s.id == app.activeSection
+                        // Only the selected capsule follows the custom tint; the
+                        // others keep their dictionary brand color.
+                        let activeFill = app.customCapsuleTint ? app.capsuleTintColor : s.color
+                        let activeText: Color = (app.customCapsuleTint && app.capsuleTintPrefersDarkText)
+                            ? Color.black.opacity(0.82) : .white
                         Button { app.jump(to: s.id) } label: {
                             Text(s.name)
                                 .font(.system(size: 12, weight: isActive ? .medium : .regular))
-                                .foregroundStyle(isActive ? Color.white : s.color)
+                                .foregroundStyle(isActive ? activeText : s.color)
                                 .padding(.horizontal, 12).padding(.vertical, 3.5)
-                                .background(Capsule().fill(isActive ? s.color : Color.clear))
+                                .background(Capsule().fill(isActive ? activeFill : Color.clear))
                                 .overlay(Capsule().stroke(s.color.opacity(isActive ? 0 : 0.5), lineWidth: 1))
                                 .contentShape(Capsule())
                         }
@@ -254,6 +259,8 @@ private struct EntryHeader: View {
                 .font(.headword(34))
                 .foregroundStyle(Theme.textPrimary)
                 .kerning(0.2)
+                .multilineTextAlignment(app.headwordAlignment.textAlignment)
+                .frame(maxWidth: .infinity, alignment: app.headwordAlignment.alignment)
             HStack(spacing: 12) {
                 Button { app.pronounce() } label: {
                     Image(systemName: "speaker.wave.2").font(.system(size: 14))

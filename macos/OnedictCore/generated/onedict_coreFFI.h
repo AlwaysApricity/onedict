@@ -331,6 +331,11 @@ void uniffi_onedict_core_fn_method_onedictengine_record_history(void*_Nonnull pt
 void uniffi_onedict_core_fn_method_onedictengine_remove(void*_Nonnull ptr, int64_t dict_id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ONEDICT_CORE_FN_METHOD_ONEDICTENGINE_RENAME_DICTIONARY
+#define UNIFFI_FFIDEF_UNIFFI_ONEDICT_CORE_FN_METHOD_ONEDICTENGINE_RENAME_DICTIONARY
+void uniffi_onedict_core_fn_method_onedictengine_rename_dictionary(void*_Nonnull ptr, int64_t dict_id, RustBuffer name, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_ONEDICT_CORE_FN_METHOD_ONEDICTENGINE_RENDER_HUD
 #define UNIFFI_FFIDEF_UNIFFI_ONEDICT_CORE_FN_METHOD_ONEDICTENGINE_RENDER_HUD
 RustBuffer uniffi_onedict_core_fn_method_onedictengine_render_hud(void*_Nonnull ptr, RustBuffer word, int64_t dict_id, int8_t dark, float font_px, int8_t smart_invert, RustCallStatus *_Nonnull out_status
@@ -736,6 +741,12 @@ uint16_t uniffi_onedict_core_checksum_method_onedictengine_record_history(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_ONEDICT_CORE_CHECKSUM_METHOD_ONEDICTENGINE_REMOVE
 #define UNIFFI_FFIDEF_UNIFFI_ONEDICT_CORE_CHECKSUM_METHOD_ONEDICTENGINE_REMOVE
 uint16_t uniffi_onedict_core_checksum_method_onedictengine_remove(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_ONEDICT_CORE_CHECKSUM_METHOD_ONEDICTENGINE_RENAME_DICTIONARY
+#define UNIFFI_FFIDEF_UNIFFI_ONEDICT_CORE_CHECKSUM_METHOD_ONEDICTENGINE_RENAME_DICTIONARY
+uint16_t uniffi_onedict_core_checksum_method_onedictengine_rename_dictionary(void
     
 );
 #endif

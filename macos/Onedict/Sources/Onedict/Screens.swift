@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -9,7 +10,7 @@ struct FavoritesScreen: View {
 
     var body: some View {
         CenteredColumn(width: 560) {
-            ScreenHeader(back: app.tr("‹ 返回", "‹ Back"), title: app.tr("收藏", "Favorites"),
+            ScreenHeader(back: app.tr("返回", "Back"), title: app.tr("收藏", "Favorites"),
                          subtitle: app.tr("\(items.count) 个词", "\(items.count) words")) {
                 app.goLookup()
             }
@@ -128,7 +129,7 @@ struct HistoryScreen: View {
     var body: some View {
         CenteredColumn(width: 560) {
             ScreenHeader(
-                back: app.tr("‹ 返回", "‹ Back"), title: app.tr("历史", "History"),
+                back: app.tr("返回", "Back"), title: app.tr("历史", "History"),
                 trailing: AnyView(
                     Button(app.tr("清空", "Clear")) { clear() }
                         .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
@@ -172,17 +173,12 @@ struct DictionariesScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 0) {
-                ScreenHeader(back: app.tr("‹ 设置", "‹ Settings"),
+                ScreenHeader(back: app.tr("设置", "Settings"),
                              title: app.dictionaries.isEmpty ? app.tr("词典", "Dictionaries")
                                     : app.tr("词典 · 共 \(app.dictionaries.count) 本", "Dictionaries · \(app.dictionaries.count)")) { app.go(.settings) }
-                Text(app.tr("拖动排序即优先级,查询结果按此顺序展示。把 .mdx 拖到窗口任意位置即可导入。",
-                            "Drag to reorder = priority; results follow this order. Drop a .mdx anywhere in the window to import."))
-                    .font(.system(size: 12.5)).foregroundStyle(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 6).padding(.bottom, 6)
             }
             .frame(maxWidth: 600).frame(maxWidth: .infinity)
-            .padding(.horizontal, 24).padding(.top, 28)
+            .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 10)
 
             if app.dictionaries.isEmpty {
                 Spacer(); EmptyHint(app.tr("还没有词典 — 点下方按钮或拖入 .mdx", "No dictionaries yet — use the button below or drop in a .mdx")); Spacer()
@@ -236,19 +232,50 @@ private struct DictRow: View {
             Image(systemName: "line.3.horizontal")
                 .font(.system(size: 11)).foregroundStyle(Theme.textSecondary.opacity(0.5))
             VStack(alignment: .leading, spacing: 2) {
-                Text(dict.name).font(.system(size: 14.5)).foregroundStyle(Theme.textPrimary).lineLimit(1)
+                HStack(spacing: 6) {
+                    storageIcon
+                    Text(dict.name).font(.system(size: 14.5)).foregroundStyle(Theme.textPrimary).lineLimit(1)
+                }
                 Text(meta).font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
             }
+            .help(dict.path)
             Spacer(minLength: 8)
             iconButton("chevron.up", app.tr("上移", "Move up")) { app.move(dict.id, up: true) }
             iconButton("chevron.down", app.tr("下移", "Move down")) { app.move(dict.id, up: false) }
             OnedictToggle(isOn: Binding(get: { dict.enabled },
                                         set: { app.setEnabled(dict.id, $0) }))
+            iconButton("pencil", app.tr("重命名词典", "Rename dictionary")) { app.rename(dict) }
             iconButton("trash", app.tr("删除词典", "Delete dictionary")) { app.remove(dict.id) }
         }
         .padding(.vertical, 10)
         .overlay(Divider().overlay(Theme.separator), alignment: .bottom)
         .contentShape(Rectangle()) // whole row draggable for reorder
+        .contextMenu {
+            Button(app.tr("重命名…", "Rename…")) { app.rename(dict) }
+            Button(app.tr("删除词典", "Delete dictionary"), role: .destructive) { app.remove(dict.id) }
+        }
+    }
+
+    /// Library / external / missing, as a small icon before the name.
+    private var storageIcon: some View {
+        let missing = !FileManager.default.fileExists(atPath: dict.path)
+        let managed = DictionaryLibrary.isManaged(dict.path)
+        let symbol = missing ? "exclamationmark.triangle.fill"
+            : (managed ? "archivebox.fill" : "link")
+        let help = missing
+            ? app.tr("原文件已不在,词典无法使用;请重新导入",
+                     "Original file is missing — re-import it")
+            : (managed
+               ? app.tr("库内词典:已复制到一典词典库,原文件可以删除",
+                        "In library: copied into Onedict — the originals can be deleted")
+               : app.tr("外部词典:引用原文件,移动或删除原文件会失效",
+                        "External: linked to the originals — moving or deleting them breaks it"))
+        return Image(systemName: symbol)
+            .font(.system(size: 10.5, weight: .medium))
+            .foregroundStyle((missing ? Theme.accent : Theme.textSecondary).opacity(0.85))
+            .frame(width: 13)
+            .help(help)
+            .accessibilityLabel(Text(help))
     }
 
     private func iconButton(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {

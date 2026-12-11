@@ -266,11 +266,11 @@ struct HUDWebView: NSViewRepresentable {
             return cleaned.isEmpty ? nil : cleaned
         }
 
-        /// Play embedded MDD audio (F6). Formats AVAudioPlayer supports play; spx
-        /// needs a Speex decoder (follow-up).
+        /// Play embedded MDD audio (F6). Native formats go straight to
+        /// AVAudioPlayer; Ogg/Speex is decoded to PCM first (see `EmbeddedAudio`).
         private func playSound(dictId: Int64, path: String) {
             guard let res = engine?.resource(dictId, path) else { return }
-            audioPlayer = try? AVAudioPlayer(data: res.bytes)
+            audioPlayer = EmbeddedAudio.makePlayer(from: res.bytes)
             audioPlayer?.play()
         }
     }

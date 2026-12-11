@@ -79,8 +79,9 @@ Onedict believes one thing: **simple is beautiful**. Every feature has to first 
 - **Two-column reading** — candidates / neighboring words on the left, the entry on the right; `⌘⇧L` collapses into a distraction-free reading mode. Each dictionary's CSS is isolated with a Shadow DOM, so styles never leak between them.
 - **Global selection lookup (`⌃D`)** — look up selected text in any app. It reads the selection via Accessibility first, falls back to a simulated `⌘C`, and **restores your clipboard afterward**. The hotkey is rebindable.
 - **Wikipedia** — Chinese / English Wikipedia appended at the end of an entry, cached for 7 days, hidden when offline or on timeout.
-- **Pronunciation** — real audio embedded in the MDD when available, otherwise system TTS; English/Chinese voice auto-picked from the headword (`⌘P`).
+- **Pronunciation** — real audio embedded in the MDD when available (MP3 / WAV / AAC and Ogg Speex), otherwise system TTS; English/Chinese voice auto-picked from the headword (`⌘P`).
 - **Favorites & history** — one-tap save, revisit by Today / Yesterday / Earlier. History is de-duplicated and **stored only on your Mac**.
+- **Optional import copy** — on import you can copy a dictionary into Onedict's own library, after which the originals can be deleted; skip it and only the path is recorded.
 - **Menu-bar mini search** and a system **Services** lookup entry.
 
 ## Keyboard shortcuts

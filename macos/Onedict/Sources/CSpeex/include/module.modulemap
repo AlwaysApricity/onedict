@@ -1,0 +1,4 @@
+module CSpeex {
+    header "speex_bridge.h"
+    export *
+}

@@ -28,6 +28,12 @@ targets:
     platform: macOS
     sources:
       - path: Sources/Onedict
+      # Vendored libogg + libspeex (BSD) — Ogg/Speex audio decoding.
+      - path: Sources/CSpeex
+        excludes:
+          - "README.md"
+          - "LICENSE-libogg"
+          - "LICENSE-libspeex"
       - path: Assets.xcassets
       - path: Resources
     dependencies:
@@ -41,6 +47,14 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.onedict.app
         PRODUCT_NAME: Onedict
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/Sources/CSpeex/include
+          - $(SRCROOT)/Sources/CSpeex/src/speex
+        SWIFT_INCLUDE_PATHS:
+          - $(SRCROOT)/Sources/CSpeex/include
+        GCC_PREPROCESSOR_DEFINITIONS:
+          - FLOATING_POINT=1
+          - EXPORT=
         ENABLE_HARDENED_RUNTIME: YES
         COMBINE_HIDPI_IMAGES: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

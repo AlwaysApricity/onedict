@@ -186,6 +186,19 @@ impl Library {
         Ok(())
     }
 
+    /// Rename a dictionary for display only (the `.mdx/.mdd` files are untouched).
+    pub fn rename_dictionary(&mut self, dict_id: i64, name: &str) -> Result<()> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(Error::Other("词典名称不能为空".into()));
+        }
+        self.index.rename_dictionary(dict_id, name)?;
+        if let Some(d) = self.dicts.iter_mut().find(|d| d.row.id == dict_id) {
+            d.row.name = name.to_string();
+        }
+        Ok(())
+    }
+
     // ---- F2 suggestion / lookup -------------------------------------------
 
     /// Prefix suggestions (or wildcard results if the query holds `*`/`?`).

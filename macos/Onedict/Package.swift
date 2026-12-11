@@ -14,9 +14,22 @@ let package = Package(
             name: "OnedictCore",
             path: "../OnedictCore/OnedictCore.xcframework"
         ),
+        // Vendored libogg + libspeex (BSD): Ogg/Speex audio decoding for MDD
+        // pronunciation (AVFoundation has no Speex decoder on macOS).
+        .target(
+            name: "CSpeex",
+            path: "Sources/CSpeex",
+            exclude: ["README.md", "LICENSE-libogg", "LICENSE-libspeex"],
+            publicHeadersPath: "include",
+            cSettings: [
+                .define("FLOATING_POINT"),
+                // libspeex uses EXPORT as a visibility annotation; empty is correct.
+                .unsafeFlags(["-DEXPORT="]),
+            ]
+        ),
         .executableTarget(
             name: "Onedict",
-            dependencies: ["OnedictCore"],
+            dependencies: ["OnedictCore", "CSpeex"],
             path: "Sources/Onedict",
             linkerSettings: [
                 // System frameworks the Rust static library depends on.
@@ -24,6 +37,11 @@ let package = Package(
                 .linkedFramework("Security"),
                 .linkedFramework("SystemConfiguration"),
             ]
+        ),
+        .testTarget(
+            name: "OnedictTests",
+            dependencies: ["Onedict"],
+            path: "Tests/OnedictTests"
         ),
     ]
 )

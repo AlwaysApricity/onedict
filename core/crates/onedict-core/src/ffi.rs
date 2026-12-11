@@ -36,6 +36,9 @@ type FfiResult<T> = std::result::Result<T, FfiError>;
 pub struct FfiDictInfo {
     pub id: i64,
     pub name: String,
+    /// Absolute path of the `.mdx` this row indexes (inside the app library when
+    /// the user chose to copy it there).
+    pub path: String,
     pub entry_count: i64,
     pub enabled: bool,
     pub sort_order: i64,
@@ -162,6 +165,7 @@ impl OnedictEngine {
             .map(|d| FfiDictInfo {
                 id: d.id,
                 name: d.name,
+                path: d.path,
                 entry_count: d.entry_count,
                 enabled: d.enabled,
                 sort_order: d.sort_order,
@@ -172,6 +176,11 @@ impl OnedictEngine {
 
     pub fn set_enabled(&self, dict_id: i64, enabled: bool) -> FfiResult<()> {
         Ok(self.inner.lock().unwrap().set_enabled(dict_id, enabled)?)
+    }
+
+    /// Rename for display only — the dictionary files are never modified.
+    pub fn rename_dictionary(&self, dict_id: i64, name: String) -> FfiResult<()> {
+        Ok(self.inner.lock().unwrap().rename_dictionary(dict_id, &name)?)
     }
 
     pub fn reorder(&self, ordered_ids: Vec<i64>) -> FfiResult<()> {

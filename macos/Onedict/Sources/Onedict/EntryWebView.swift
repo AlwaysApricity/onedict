@@ -172,11 +172,13 @@ struct EntryWebView: NSViewRepresentable {
             return cleaned.isEmpty ? nil : cleaned
         }
 
-        /// Play embedded MDD audio (F6, MDD-first). Formats AVAudioPlayer supports
-        /// (mp3/wav/aac/…) play; spx needs a Speex decoder (M3 follow-up).
+        /// Play embedded MDD audio (F6, MDD-first). Native formats (mp3/wav/aac/…)
+        /// go straight to AVAudioPlayer; Ogg/Speex (`.spx`, used by Collins
+        /// COBUILD and many other dictionaries) is decoded to PCM first — see
+        /// `EmbeddedAudio` / `SpeexAudio`.
         private func playSound(dictId: Int64, path: String) {
             guard let res = engine?.resource(dictId, path) else { return }
-            audioPlayer = try? AVAudioPlayer(data: res.bytes)
+            audioPlayer = EmbeddedAudio.makePlayer(from: res.bytes)
             audioPlayer?.play()
         }
     }
@@ -199,8 +201,16 @@ final class OnedictSchemeHandler: NSObject, WKURLSchemeHandler {
         if let dicts = try? engine.dictionaries() {
             for d in dicts where d.enabled {
                 if let res = engine.resource(d.id, path) {
-                    let data = res.bytes
-                    let resp = URLResponse(url: url, mimeType: res.mime,
+                    var data = res.bytes
+                    var mime = res.mime
+                    // AVFoundation can't open Ogg/Speex, so `<audio src="…spx">`
+                    // requests are transcoded to WAV for WebKit as well.
+                    if mime == "audio/speex",
+                       let wav = SpeexAudio.wavData(fromOggSpeex: data) {
+                        data = wav
+                        mime = "audio/wav"
+                    }
+                    let resp = URLResponse(url: url, mimeType: mime,
                                            expectedContentLength: data.count, textEncodingName: nil)
                     task.didReceive(resp)
                     task.didReceive(data)

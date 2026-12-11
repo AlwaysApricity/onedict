@@ -76,7 +76,10 @@ impl Index {
                 enabled INTEGER DEFAULT 1,
                 sort_order INTEGER,
                 fingerprint TEXT,
-                added_at TEXT DEFAULT (datetime('now','localtime'))
+                added_at TEXT DEFAULT (datetime('now','localtime')),
+                -- 1 = the user renamed this dictionary; re-importing the same
+                -- path must keep the display name instead of the header title.
+                custom_name INTEGER DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS entries(
@@ -114,6 +117,21 @@ impl Index {
             );
             "#,
         )?;
+        // Older databases predate `custom_name`: add it in place (SQLite has no
+        // ADD COLUMN IF NOT EXISTS).
+        Self::ensure_column(conn, "dictionaries", "custom_name", "INTEGER DEFAULT 0")?;
+        Ok(())
+    }
+
+    /// Add `column` to `table` when an existing database doesn't have it yet.
+    fn ensure_column(conn: &Connection, table: &str, column: &str, ddl: &str) -> Result<()> {
+        let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+        let existing: Vec<String> = stmt
+            .query_map([], |r| r.get::<_, String>(1))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        if !existing.iter().any(|c| c == column) {
+            conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {ddl}"))?;
+        }
         Ok(())
     }
 
@@ -136,7 +154,8 @@ impl Index {
             r#"INSERT INTO dictionaries(name, path, mdd_paths, entry_count, enabled, sort_order, fingerprint)
                VALUES(?1, ?2, ?3, ?4, 1, ?5, ?6)
                ON CONFLICT(path) DO UPDATE SET
-                   name=excluded.name, mdd_paths=excluded.mdd_paths,
+                   name=CASE WHEN dictionaries.custom_name=1 THEN dictionaries.name ELSE excluded.name END,
+                   mdd_paths=excluded.mdd_paths,
                    entry_count=excluded.entry_count, fingerprint=excluded.fingerprint"#,
             params![name, path, mdd_json, entry_count, next_order, fingerprint],
         )?;
@@ -182,6 +201,16 @@ impl Index {
             sort_order: r.get(6)?,
             fingerprint: r.get(7)?,
         })
+    }
+
+    /// Rename a dictionary for display only; files are never touched. Marks the
+    /// row as user-named so a later re-import won't overwrite it.
+    pub fn rename_dictionary(&self, dict_id: i64, name: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE dictionaries SET name=?1, custom_name=1 WHERE id=?2",
+            params![name, dict_id],
+        )?;
+        Ok(())
     }
 
     pub fn set_enabled(&self, dict_id: i64, enabled: bool) -> Result<()> {
@@ -531,5 +560,29 @@ mod tests {
         assert_eq!(got.name, "Test");
         assert_eq!(got.mdd_paths, vec!["/x/test.mdd".to_string()]);
         assert!(got.enabled);
+    }
+
+    #[test]
+    fn rename_survives_reimport() {
+        let idx = Index::open_in_memory().unwrap();
+        let id = idx
+            .upsert_dictionary("Header Title", "/x/a.mdx", &[], 1, "fp1")
+            .unwrap();
+        idx.rename_dictionary(id, "我的牛津").unwrap();
+        assert_eq!(
+            idx.dictionary_by_path("/x/a.mdx").unwrap().unwrap().name,
+            "我的牛津"
+        );
+
+        // The file changed → import re-runs upsert with a new header title, but
+        // the user's display name must win.
+        let again = idx
+            .upsert_dictionary("New Header", "/x/a.mdx", &[], 2, "fp2")
+            .unwrap();
+        assert_eq!(again, id);
+        assert_eq!(
+            idx.dictionary_by_path("/x/a.mdx").unwrap().unwrap().name,
+            "我的牛津"
+        );
     }
 }

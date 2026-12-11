@@ -2,8 +2,9 @@ import AVFoundation
 
 /// Pronunciation (F6). v1 chain: embedded MDD audio → system TTS. This is the
 /// TTS tier (`AVSpeechSynthesizer`), which covers 99% offline and needs no
-/// permission. MDD `sound://` audio playback is wired via the WebView layer as
-/// a follow-up. No online pronunciation API is ever used (README F6).
+/// permission. MDD `sound://` audio is played by the WebView layer through
+/// `EmbeddedAudio` (MP3/WAV/AAC natively, Ogg/Speex via `SpeexAudio`). No
+/// online pronunciation API is ever used (README F6).
 final class Pronunciation {
     static let shared = Pronunciation()
     private let synth = AVSpeechSynthesizer()

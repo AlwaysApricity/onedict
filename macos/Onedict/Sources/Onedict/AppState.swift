@@ -14,11 +14,15 @@ struct DictSection: Identifiable, Equatable {
     let color: Color
 }
 
-/// Import progress (R15): which dictionary is indexing, and where in the batch.
+/// Import progress (R15): which dictionary is being copied/indexed, and where
+/// in the batch. `phase` distinguishes the optional copy into the app library
+/// from the index build so the overlay can say the right thing.
 struct ImportProgress: Equatable {
+    enum Phase: Equatable { case copying, indexing }
     let name: String
     let current: Int
     let total: Int
+    var phase: Phase = .indexing
 }
 
 /// UI language (R31). Default 简体中文; the whole interface switches reactively.
@@ -80,6 +84,15 @@ final class AppState: ObservableObject {
 
     @Published var dictionaries: [FfiDictInfo] = []
     @Published var fontSize: FontSize = .medium { didSet { persist() } }
+
+    // Reading layout (设置): headword alignment and the centered entry column
+    // width. Wider column = smaller side margins (and vice versa).
+    @Published var headwordAlignment: HeadwordAlignment = .left { didSet { persist() } }
+    @Published var bodyWidth: Double = 680 { didSet { persist() } }
+
+    // Selected-capsule tint. Off = each dictionary's own brand color.
+    @Published var customCapsuleTint = false { didSet { persist() } }
+    @Published var capsuleTintHex: Int = 0x34C759 { didSet { persist() } } // 默认活泼的绿色
     /// Manual 外观 override (设置 浅/深); `.system` follows macOS.
     @Published var appearanceMode: AppearanceMode = .system {
         didSet { if oldValue != appearanceMode { persist(); rerenderCurrent() } }
@@ -194,6 +207,18 @@ final class AppState: ObservableObject {
         if d.object(forKey: "fontSize") != nil {
             fontSize = FontSize(rawValue: d.integer(forKey: "fontSize")) ?? .medium
         }
+        if d.object(forKey: "headwordAlignment") != nil {
+            headwordAlignment = HeadwordAlignment(rawValue: d.integer(forKey: "headwordAlignment")) ?? .left
+        }
+        if d.object(forKey: "bodyWidth") != nil {
+            bodyWidth = min(1200, max(480, d.double(forKey: "bodyWidth")))
+        }
+        if d.object(forKey: "customCapsuleTint") != nil {
+            customCapsuleTint = d.bool(forKey: "customCapsuleTint")
+        }
+        if d.object(forKey: "capsuleTintHex") != nil {
+            capsuleTintHex = d.integer(forKey: "capsuleTintHex")
+        }
         if d.object(forKey: "smartInvert") != nil { smartInvert = d.bool(forKey: "smartInvert") }
         if d.object(forKey: "hotKeyCode") != nil {
             hotKeyCode = d.integer(forKey: "hotKeyCode")
@@ -240,6 +265,10 @@ final class AppState: ObservableObject {
         d.set(leftCollapsed, forKey: "leftCollapsed")
         d.set(appearanceMode.rawValue, forKey: "appearance")
         d.set(fontSize.rawValue, forKey: "fontSize")
+        d.set(headwordAlignment.rawValue, forKey: "headwordAlignment")
+        d.set(bodyWidth, forKey: "bodyWidth")
+        d.set(customCapsuleTint, forKey: "customCapsuleTint")
+        d.set(capsuleTintHex, forKey: "capsuleTintHex")
         d.set(smartInvert, forKey: "smartInvert")
         d.set(hotKeyCode, forKey: "hotKeyCode")
         d.set(hotKeyMods, forKey: "hotKeyMods")
@@ -496,6 +525,18 @@ final class AppState: ObservableObject {
 
     func rerenderCurrent() { if let w = currentHeadword { navigate(to: w, pushHistory: false) } }
     func setFontSize(_ f: FontSize) { fontSize = f; rerenderCurrent() }
+
+    // MARK: Reading layout / capsule tint
+
+    /// Tint used for the SELECTED capsule only; inactive capsules keep their
+    /// dictionary brand color (see `CapsuleTint`).
+    var capsuleTintColor: Color { CapsuleTint.color(hex: capsuleTintHex) }
+    var capsuleTintPrefersDarkText: Bool { CapsuleTint.prefersDarkText(hex: capsuleTintHex) }
+
+    /// Store a picked SwiftUI color back as 0xRRGGBB (UserDefaults-friendly).
+    func setCapsuleTint(_ color: Color) {
+        if let hex = CapsuleTint.hex(from: color) { capsuleTintHex = hex }
+    }
     func cycleFontSize() { setFontSize(fontSize.next()) }
 
     /// Called when the system appearance changes; only re-renders when we're
@@ -562,23 +603,115 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Import dropped/picked `.mdx` files.
+    ///
+    /// Importing itself only records paths + a word index, so the dictionary
+    /// keeps depending on the original files. Before indexing we therefore ask
+    /// whether to copy them into the app's own library — and *nothing is copied*
+    /// unless the user picks that button.
     func importDictionaries(_ paths: [String]) {
         guard let engine else { return }
+        let mdxPaths = paths.filter { $0.lowercased().hasSuffix(".mdx") }
+        guard !mdxPaths.isEmpty else { return }
+
+        var plansBySource: [String: DictionaryLibrary.Plan] = [:]
+        for plan in mdxPaths.compactMap({ DictionaryLibrary.makePlan(for: URL(fileURLWithPath: $0)) }) {
+            plansBySource[pathKey(plan.sourceMDX.path)] = plan
+        }
+
+        var copyIntoLibrary = false
+        if !plansBySource.isEmpty {
+            switch askAboutCopying(Array(plansBySource.values)) {
+            case .cancel: return
+            case .copy: copyIntoLibrary = true
+            case .link: copyIntoLibrary = false
+            }
+        }
+
+        // Snapshot which paths are already registered: when a copy-import moves a
+        // dictionary into the library, the old row (pointing at the original
+        // file) is replaced instead of leaving a duplicate behind.
+        var existingIDs: [String: Int64] = [:]
+        for row in (try? engine.dictionaries()) ?? [] {
+            existingIDs[pathKey(row.path)] = row.id
+        }
+
         Task {
             var ok = 0
-            let total = paths.count
-            for (i, path) in paths.enumerated() {
+            var copied = 0
+            let total = mdxPaths.count
+            for (i, path) in mdxPaths.enumerated() {
                 // Progress feedback: importing a large .mdx indexes 100k+ entries
                 // (a few seconds) and holds the engine lock — tell the user rather
                 // than freeze silently (industry standard: 欧路/GoldenDict).
                 let name = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+                var target = path
+
+                if copyIntoLibrary,
+                   let plan = plansBySource[pathKey(path)] {
+                    importProgress = ImportProgress(name: name, current: i + 1, total: total, phase: .copying)
+                    do {
+                        target = try await offMain { try DictionaryLibrary.copy(plan) }.path
+                        copied += 1
+                    } catch {
+                        showToast(tr("复制「\(name)」失败", "Couldn't copy \(name)"))
+                        continue
+                    }
+                }
+
                 importProgress = ImportProgress(name: name, current: i + 1, total: total)
-                if (try? await offMain { try engine.importDictionary(path) }) != nil { ok += 1 }
+                if let newID = try? await offMain({ try engine.importDictionary(target) }) {
+                    ok += 1
+                    if copyIntoLibrary,
+                       let oldID = existingIDs[pathKey(path)], oldID != newID {
+                        // Same dictionary, now imported from the library copy.
+                        try? await offMain { try engine.remove(oldID) }
+                    }
+                }
             }
             importProgress = nil
             await reloadDictionaries()
             rerenderCurrent()
-            if ok > 0 { showToast(tr("已导入 \(ok) 本词典", "Imported \(ok) dictionaries")) }
+            if ok > 0 {
+                showToast(copied > 0
+                          ? tr("已导入 \(ok) 本，\(copied) 本已复制到词典库",
+                               "Imported \(ok); \(copied) copied into the library")
+                          : tr("已导入 \(ok) 本词典", "Imported \(ok) dictionaries"))
+            }
+        }
+    }
+
+    /// Canonical form used to compare the UI's path with the database's.
+    private func pathKey(_ path: String) -> String {
+        URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
+    private enum CopyChoice { case copy, link, cancel }
+
+    /// Ask once per import batch whether to copy the files into the app library.
+    private func askAboutCopying(_ plans: [DictionaryLibrary.Plan]) -> CopyChoice {
+        let total = plans.reduce(Int64(0)) { $0 + $1.totalBytes }
+        let size = ByteCountFormatter.string(fromByteCount: total, countStyle: .file)
+        let separator = language == .en ? ", " : "、"
+        let names = plans.prefix(3)
+            .map { $0.sourceMDX.deletingPathExtension().lastPathComponent }
+            .joined(separator: separator)
+        let extra = plans.count > 3 ? tr(" 等 \(plans.count) 本", " and \(plans.count - 3) more") : ""
+
+        let alert = NSAlert()
+        alert.messageText = tr("要把词典复制到一典的词典库吗？",
+                               "Copy the dictionary into Onedict's library?")
+        alert.informativeText = tr(
+            "复制后即使删除原文件也能继续使用，代价是多占一份磁盘空间。\n\n将复制：\(names)\(extra)\n约 \(size)，存放在 ~/Library/Application Support/Onedict/Dictionaries。\n\n若同一本词典之前已导入过，旧记录会被替换（不会动原文件）。",
+            "Copied dictionaries keep working even if you delete the originals; they use their own disk space.\n\nWill copy: \(names)\(extra)\nAbout \(size) in ~/Library/Application Support/Onedict/Dictionaries.\n\nIf the same dictionary was imported before, its old entry is replaced (your files are never touched).")
+        alert.addButton(withTitle: tr("复制并导入", "Copy & Import"))
+        alert.addButton(withTitle: tr("仅导入（不复制）", "Import Without Copying"))
+        alert.addButton(withTitle: tr("取消", "Cancel"))
+
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return .copy
+        case .alertSecondButtonReturn: return .link
+        default: return .cancel
         }
     }
 
@@ -597,6 +730,33 @@ final class AppState: ObservableObject {
             try? await offMain { try engine.remove(id) }
             await reloadDictionaries()
             rerenderCurrent() // drop the removed dict's section from the open entry
+        }
+    }
+
+    /// Rename a dictionary for display only (设置 → 词典管理). The files stay
+    /// where they are; only the database name changes.
+    func rename(_ dict: FfiDictInfo) {
+        guard let engine else { return }
+        let alert = NSAlert()
+        alert.messageText = tr("重命名词典", "Rename dictionary")
+        alert.informativeText = tr("只改显示名称,不会修改词典文件。",
+                                   "Changes the display name only — the dictionary files are untouched.")
+        let field = NSTextField(string: dict.name)
+        field.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
+        field.font = .systemFont(ofSize: 13)
+        alert.accessoryView = field
+        alert.addButton(withTitle: tr("保存", "Save"))
+        alert.addButton(withTitle: tr("取消", "Cancel"))
+        alert.window.initialFirstResponder = field
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != dict.name else { return }
+        Task {
+            try? await offMain { try engine.renameDictionary(dict.id, name) }
+            await reloadDictionaries()
+            rerenderCurrent() // section heading + capsule label follow the new name
+            showToast(tr("已重命名为「\(name)」", "Renamed to \(name)"))
         }
     }
 

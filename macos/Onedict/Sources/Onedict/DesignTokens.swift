@@ -44,6 +44,108 @@ enum Theme {
     }
 }
 
+/// Where the big serif headword sits in the entry header (设置 → 词头位置).
+/// Only the word itself moves; the speak/favorite row keeps its layout.
+enum HeadwordAlignment: Int, CaseIterable, Identifiable {
+    case left, center, right
+
+    var id: Int { rawValue }
+
+    var alignment: Alignment {
+        switch self {
+        case .left: return .leading
+        case .center: return .center
+        case .right: return .trailing
+        }
+    }
+
+    var textAlignment: TextAlignment {
+        switch self {
+        case .left: return .leading
+        case .center: return .center
+        case .right: return .trailing
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .left: return "左"
+        case .center: return "中"
+        case .right: return "右"
+        }
+    }
+
+    var labelEn: String {
+        switch self {
+        case .left: return "Left"
+        case .center: return "Center"
+        case .right: return "Right"
+        }
+    }
+}
+
+/// Selected-capsule tint helpers (设置 → 词典高亮色). Kept free of AppState so
+/// the color math is unit-testable.
+enum CapsuleTint {
+    static func color(hex: Int) -> Color { Color(nsColor: NSColor(hex: hex)) }
+
+    /// White text disappears on pale tints; switch to near-black past this
+    /// relative-luminance threshold.
+    static func prefersDarkText(hex: Int) -> Bool {
+        guard let c = NSColor(hex: hex).usingColorSpace(.sRGB) else { return false }
+        let luminance = 0.2126 * c.redComponent + 0.7152 * c.greenComponent + 0.0722 * c.blueComponent
+        return luminance > 0.6
+    }
+
+    /// SwiftUI Color → 0xRRGGBB (UserDefaults-friendly). nil for non-RGB colors.
+    static func hex(from color: Color) -> Int? {
+        guard let c = NSColor(color).usingColorSpace(.sRGB) else { return nil }
+        let r = Int((c.redComponent * 255).rounded())
+        let g = Int((c.greenComponent * 255).rounded())
+        let b = Int((c.blueComponent * 255).rounded())
+        return (r << 16) | (g << 8) | b
+    }
+
+    // MARK: Channels (for the custom color editor)
+
+    static func red(_ hex: Int) -> Int { (hex >> 16) & 0xFF }
+    static func green(_ hex: Int) -> Int { (hex >> 8) & 0xFF }
+    static func blue(_ hex: Int) -> Int { hex & 0xFF }
+
+    static func hex(red: Int, green: Int, blue: Int) -> Int {
+        (clamp(red) << 16) | (clamp(green) << 8) | clamp(blue)
+    }
+
+    /// "#RRGGBB" — always uppercase, six digits.
+    static func hexString(_ hex: Int) -> String {
+        String(format: "#%06X", hex & 0xFFFFFF)
+    }
+
+    /// Accepts "#C7442E", "C7442E", "#c74" (shorthand) and surrounding spaces.
+    static func parse(_ text: String) -> Int? {
+        var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.hasPrefix("#") { s.removeFirst() }
+        if s.count == 3 { s = s.map { "\($0)\($0)" }.joined() }
+        guard s.count == 6, let value = Int(s, radix: 16) else { return nil }
+        return value
+    }
+
+    private static func clamp(_ v: Int) -> Int { min(255, max(0, v)) }
+}
+
+/// Entry column width (设置 → 正文宽度). The renderer's shell page centers
+/// `#od-root` at 680px; a later rule overrides its max-width, so changing the
+/// slider never has to re-render the dictionaries.
+enum ReadingLayout {
+    static func styling(_ html: String, contentWidth: Double) -> String {
+        guard let headEnd = html.range(of: "</head>") else { return html }
+        let style = "<style>#od-root{max-width:\(Int(contentWidth))px;}</style>"
+        var styled = html
+        styled.insert(contentsOf: style, at: headEnd.lowerBound)
+        return styled
+    }
+}
+
 /// Entry font size, three steps (§4.2: 14 / 15.5 / 17 px).
 enum FontSize: Int, CaseIterable, Identifiable {
     case small, medium, large

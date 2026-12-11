@@ -12,7 +12,7 @@ struct AboutScreen: View {
 
     var body: some View {
         CenteredColumn(width: 640) {
-            ScreenHeader(back: app.tr("‹ 返回", "‹ Back"), title: app.tr("帮助", "Help")) { app.goLookup() }
+            ScreenHeader(back: app.tr("返回", "Back"), title: app.tr("帮助", "Help")) { app.goLookup() }
                 .padding(.bottom, 24)
 
             // Hero
