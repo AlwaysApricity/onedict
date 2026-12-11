@@ -203,6 +203,154 @@ fn attr_value(tag: &str, name: &str) -> Option<String> {
     None
 }
 
+/// Per-dictionary appearance polish, applied **after** the dictionary's own
+/// stylesheet and only for the dictionaries listed here.
+///
+/// A dictionary's look is content, so the default is "render it verbatim"
+/// (§4.2). A few third-party dicts are laid out like a standalone web app —
+/// outer card, one boxed block per sense and per example, several accent
+/// colours — which reads badly next to 牛津/韦氏. `dict_skin` restates those few
+/// in the app's own typographic system (serif headword, single accent, hairline
+/// rules) without touching their behaviour or the other dictionaries.
+pub fn dict_skin(dict_name: &str) -> Option<&'static str> {
+    if dict_name.contains("雅思真题例句") {
+        return Some(IELTS_SKIN);
+    }
+    None
+}
+
+/// 雅思真题例句词典: flat layout, one accent, numbers as anchors.
+const IELTS_SKIN: &str = r#"/* ===== 一典外观适配 · 雅思真题例句词典 ===== */
+/* 原样式是网页应用风:外层卡片 + 每个释义/例句各一个盒子 + 多套强调色。
+   这里拉平成与牛津/韦氏一致的排版:衬线词头、单色强调、细线分隔。 */
+
+.entry{
+  padding:0!important;margin:0!important;background:none!important;
+  border:0!important;border-radius:0!important;box-shadow:none!important;
+}
+
+/* 词头 */
+.hw-area{
+  padding-bottom:10px!important;margin-bottom:10px!important;
+  border-bottom:1px solid rgba(17,24,39,.10)!important;gap:6px 14px!important;
+}
+.hw{
+  font-family:"New York",ui-serif,Georgia,"Songti SC",serif!important;
+  font-size:2em!important;font-weight:600!important;color:#1A1A1A!important;
+  letter-spacing:-.01em!important;
+}
+.ph{font-size:.95em!important;color:#6b7280!important;gap:8px!important}
+.uk-ph{color:#6b7280!important}
+.us-ph{color:#94a0ae!important}
+.uk-au svg,.us-au svg{fill:#9aa4b2!important}
+.cefr{
+  font-size:.68em!important;font-weight:600!important;color:#5f6b7a!important;
+  background:#f6f8fa!important;border:1px solid #e5e9ef!important;
+  border-radius:4px!important;padding:1px 5px!important;letter-spacing:0!important;
+}
+
+/* 小节标题 */
+.iaesd-definition-label{
+  margin:14px 0 8px!important;padding-bottom:6px!important;
+  border-bottom:1px solid rgba(17,24,39,.08)!important;
+}
+.iaesd-definition-label .label-text{
+  font-size:.8em!important;font-weight:600!important;color:#8a94a6!important;
+  letter-spacing:.02em!important;
+}
+
+/* 释义:不再一行一个盒子,中文释义之间不留大空隙 */
+.def-area{
+  padding:4px 0!important;margin:0!important;background:none!important;
+  border:0!important;border-radius:0!important;
+}
+.pos{
+  font-size:.78em!important;color:#6b7280!important;background:#f2f4f7!important;
+  border:0!important;border-radius:3px!important;padding:1px 5px!important;
+  margin-right:8px!important;
+}
+.def .ToWrd{color:#1A1A1A!important;font-weight:600!important;margin-left:0!important}
+.def .splt{color:#9aa4b2!important;margin-left:0!important;margin-right:1px!important}
+.def .FrWrd,.def > span:not([class]){color:#4b5563!important}
+
+/* 例句区 */
+.ex-area{font-size:inherit!important;line-height:inherit!important}
+.iaesd-examples-header{
+  margin:16px 0 2px!important;padding-bottom:6px!important;
+  border-bottom:1px solid rgba(17,24,39,.08)!important;
+}
+.iaesd-examples-header::after{height:1px!important;background:#cfd6df!important}
+.iaesd-examples-title,.iaesd-examples-ratio{
+  font-size:.8em!important;font-weight:600!important;color:#8a94a6!important;
+  letter-spacing:.02em!important;
+}
+.iaesd-pie-btn{
+  background:#f2f4f7!important;border:1px solid #e5e9ef!important;
+  color:#6b7280!important;font-size:.7em!important;
+}
+.iaesd-filter-btn{
+  font-size:.78em!important;color:#6b7280!important;background:none!important;
+  border:1px solid #e5e9ef!important;border-radius:6px!important;padding:2px 8px!important;
+}
+
+/* 例句列表:去掉卡片,用序号做锚点 */
+.iaesd-examples-list{
+  padding:0!important;margin:6px 0 0!important;list-style:none!important;
+  counter-reset:od-ex;
+}
+.iaesd-example-item{
+  margin:0!important;background:none!important;
+  border:0!important;border-radius:0!important;line-height:1.6!important;
+  counter-increment:od-ex;display:block!important;
+  position:relative!important;padding:7px 0 7px 26px!important;
+}
+.iaesd-example-number{display:none!important}
+.iaesd-example-zh{color:#6b7280!important;padding-left:0!important}
+.iaesd-example-source{color:#a1a8b3!important;font-size:.76em!important;padding-left:0!important}
+.iaesd-pagination{margin-top:12px!important;gap:8px!important}
+.iaesd-page-btn{
+  background:none!important;border:1px solid #e5e9ef!important;
+  color:#6b7280!important;border-radius:6px!important;font-size:.8em!important;
+}
+.iaesd-page-info{font-size:.8em!important;color:#8a94a6!important}
+
+.iaesd-example-item::before{
+  content:counter(od-ex) ".";
+  position:absolute;left:0;top:8px;
+  color:#b4644d;font-size:.85em;font-weight:600;
+}
+
+/* 筛选弹窗:收敛到同一套中性色 + 单一强调色 */
+.iaesd-filter-modal{
+  border:1px solid #e5e9ef!important;border-radius:10px!important;
+  box-shadow:0 8px 24px rgba(17,24,39,.10)!important;
+}
+.iaesd-filter-modal-title{
+  font-size:.86em!important;font-weight:600!important;color:#3f4a5a!important;
+}
+.iaesd-filter-label{
+  font-size:.78em!important;color:#8a94a6!important;font-weight:600!important;
+}
+.iaesd-filter-opt{
+  font-size:.8em!important;color:#5f6b7a!important;background:#fff!important;
+  border:1px solid #e5e9ef!important;border-radius:6px!important;
+}
+.iaesd-filter-opt.active,.iaesd-filter-opt.is-active{
+  background:#eef2f7!important;border-color:#3E6B9E!important;color:#3E6B9E!important;
+}
+.iaesd-filter-btn-reset{
+  background:#f4f6f9!important;border:1px solid #e5e9ef!important;color:#5f6b7a!important;
+}
+.iaesd-filter-btn-apply{
+  background:#3E6B9E!important;border:1px solid #3E6B9E!important;color:#fff!important;
+}
+
+/* 标签行:左对齐;右侧工具按钮靠右 */
+.iaesd-definition-label{justify-content:flex-start!important;gap:6px!important}
+.iaesd-definition-label .iaesd-hat-btn{margin-left:auto!important}
+.iaesd-examples-header{gap:8px!important}
+"#;
+
 /// Per-entry `document` shim + dictionary-script runner, injected into the shell
 /// as `{runtime}`.
 ///
@@ -359,9 +507,10 @@ pub fn render_aggregate(entries: &[RenderEntry], opts: &RenderOptions) -> String
             .iter()
             .map(|(src, code)| serde_json::json!({ "src": src, "c": code }))
             .collect();
+        let skin = dict_skin(&e.dict_name);
         payload.insert(
             i.to_string(),
-            serde_json::json!({ "h": &e.html, "s": script_payload }),
+            serde_json::json!({ "h": &e.html, "s": script_payload, "css": skin }),
         );
     }
     let payload_json = serde_json::Value::Object(payload).to_string();
@@ -403,7 +552,7 @@ document.querySelectorAll('.od-host').forEach(function(h){{\
 var key=h.getAttribute('data-key');var id=h.getAttribute('data-dict');\
 var root=h.attachShadow({{mode:'open'}});\
 var item=data[key];if(!item||typeof item==='string'){{item={{h:item||'',s:[]}};}}\
-root.innerHTML='<style>'+reset+'</style>'+(item.h||'');\
+root.innerHTML='<style>'+reset+'</style>'+(item.h||'')+((item.css)?'<style>'+item.css+'</style>':'');\
 root.host.style.setProperty('--od-fs',getComputedStyle(document.documentElement).getPropertyValue('--od-fs'));\
 root.host.style.setProperty('--od-text',getComputedStyle(document.documentElement).getPropertyValue('--od-text'));\
 window.__odMountScripts(root,key,item.s||[]);\
@@ -558,6 +707,24 @@ mod tests {
         assert!(page.contains("__odShims"));
         // The entry's own <script src> must never be emitted as a real tag.
         assert!(!page.contains(r#"src="a.js""#));
+    }
+
+    #[test]
+    fn only_the_ielts_dictionary_gets_a_skin() {
+        assert!(dict_skin("雅思真题例句词典").is_some());
+        assert!(dict_skin("牛津高阶（第10版 英汉双解） V13.2").is_none());
+        assert!(dict_skin("韦氏高阶英汉双解词典").is_none());
+
+        let entries = vec![RenderEntry {
+            dict_id: 1,
+            dict_name: "雅思真题例句词典".into(),
+            brand_color: "#000".into(),
+            html: "<div class=\"entry\"></div>".into(),
+            scripts: vec![],
+        }];
+        let page = render_aggregate(&entries, &RenderOptions::default());
+        // Payload is base64; assert the bootstrap knows how to mount the skin.
+        assert!(page.contains("item.css"));
     }
 
     #[test]
