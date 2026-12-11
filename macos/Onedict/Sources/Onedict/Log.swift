@@ -6,6 +6,7 @@ import Foundation
 enum Diag {
     static let swipe = Channel(name: "swipe")
     static let hud = Channel(name: "hud")
+    static let file = Channel(name: "file")
 
     struct Channel {
         let name: String

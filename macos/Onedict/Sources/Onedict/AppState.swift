@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// In-window screens (§3: 内容区整页替换, not modal sheets).
 enum Screen: Equatable {
@@ -38,6 +37,11 @@ enum Loc {
 
 @MainActor
 final class AppState: ObservableObject {
+    /// The single live view model. AppKit entry points that live outside the
+    /// SwiftUI tree (AppDelegate's 「打开方式」/拖拽 file handling) need a way back
+    /// in without threading an environment object through C callbacks.
+    static private(set) weak var shared: AppState?
+
     // Navigation
     @Published var screen: Screen = .lookup
 
@@ -230,6 +234,7 @@ final class AppState: ObservableObject {
         }
         Loc.lang = language // sync the global mirror for non-view code
         loaded = true // settings restored; future changes persist normally
+        AppState.shared = self // all stored props initialized from here on
         Task { await self.reloadDictionaries() }
 
         // HUD ⌘↩ 展开 → 主窗口查询并前置.
@@ -584,7 +589,7 @@ final class AppState: ObservableObject {
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
-        if let mdx = UTType(filenameExtension: "mdx") { panel.allowedContentTypes = [mdx] }
+        DictionaryFileType.constrain(panel)
         guard panel.runModal() == .OK else { return }
         let paths = panel.urls.flatMap { url -> [String] in
             var isDir: ObjCBool = false

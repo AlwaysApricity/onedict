@@ -1,6 +1,5 @@
 import Foundation
 import SwiftUI
-import UniformTypeIdentifiers
 
 // MARK: - 收藏 (F7)
 
@@ -218,7 +217,7 @@ struct DictionariesScreen: View {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = true
-        if let mdx = UTType(filenameExtension: "mdx") { panel.allowedContentTypes = [mdx] }
+        DictionaryFileType.constrain(panel)
         if panel.runModal() == .OK { app.importDictionaries(panel.urls.map(\.path)) }
     }
 }

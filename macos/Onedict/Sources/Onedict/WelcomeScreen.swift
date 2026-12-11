@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// 欢迎页 (§3 首启): 一屏,书本图标 + 衬线「一典」+ 一句话 + 朱砂主按钮 +
 /// 「什么是 MDX?」。目标:安装→首次查词 ≤60s 零文档.
@@ -58,7 +57,7 @@ struct WelcomeScreen: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = true
-        if let mdx = UTType(filenameExtension: "mdx") { panel.allowedContentTypes = [mdx] }
+        DictionaryFileType.constrain(panel)
         if panel.runModal() == .OK {
             let paths = panel.urls.flatMap { mdxPaths(in: $0) }
             if !paths.isEmpty {

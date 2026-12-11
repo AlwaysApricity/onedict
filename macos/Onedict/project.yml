@@ -88,6 +88,42 @@ targets:
             NSSendTypes:
               - public.utf8-plain-text
               - NSStringPboardType
+        # `.mdx` / `.mdd` 必须由本 App 自己声明类型，否则 macOS 会把 `.mdx` 解析
+        # 成其它 App 抢注的类型（Typora 把 .mdx 也算 Markdown）。一旦继承成
+        # Markdown，导入面板的 Quick Look 会用 Markdown 预览器渲染几 MB 的二进制
+        # 词典 —— WPS 的预览器会陷进嵌套 flex 布局死循环，97% CPU 连续 90 秒，
+        # 模态面板卡死，整个 App 看起来就是闪退。声明成自有类型后 Quick Look
+        # 找不到预览器，直接走通用图标，这条路径从根上断开。
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.onedict.mdx-dictionary
+            UTTypeDescription: Mdict 词典
+            UTTypeConformsTo:
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - mdx
+              public.mime-type: application/x-mdict
+          - UTTypeIdentifier: com.onedict.mdd-database
+            UTTypeDescription: Mdict 资源库
+            UTTypeConformsTo:
+              - public.data
+            UTTypeTagSpecification:
+              public.filename-extension:
+                - mdd
+              public.mime-type: application/x-mdict-resources
+        # LSHandlerRank: Owner —— 以本 App 的声明优先，把 `.mdx` 从 Markdown 手里
+        # 抢回来（也顺带获得「打开方式 → 一典」，见 AppDelegate.application(_:open:)）。
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Mdict 词典
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Owner
+            LSItemContentTypes:
+              - com.onedict.mdx-dictionary
+          - CFBundleTypeName: Mdict 资源库
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - com.onedict.mdd-database
 
   OnedictTests:
     type: bundle.unit-test
