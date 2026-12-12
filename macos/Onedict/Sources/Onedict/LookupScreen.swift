@@ -127,8 +127,15 @@ private struct RightColumn: View {
     var body: some View {
         if let html = app.pageHTML {
             VStack(spacing: 0) {
+                // 胶囊栏/词头必须按内容高度占位：全屏切换等瞬时异常尺寸下，
+                // VStack 会把「可伸缩」的 ScrollView 和「可压缩」的 Text 压成 0，
+                // 且不再恢复 —— 表现为词头和胶囊栏消失，只剩固定尺寸的按钮行。
                 CapsuleBar()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
                 EntryHeader()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
                 if app.findVisible { FindBar() }
                 EntryWebView(html: ReadingLayout.styling(html, contentWidth: app.bodyWidth), engine: app.engine, scrollTarget: app.scrollToDict,
                              onActiveSection: { [weak app] id in app?.activeSection = id },
